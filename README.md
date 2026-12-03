@@ -54,9 +54,10 @@ export PATH="$HOME/.local/bin:$PATH"
   ```
 - Recover wedged AWDL / Universal Control / AirDrop without rebooting:
   ```bash
-  fix-uc                                      # reset local Mac (and remote if UC_IMAC_HOST is set)
+  fix-uc                                      # smart mode: reset remote first, only reset local AWDL if needed
+  fix-uc both                                 # force reset AWDL on both Macs
   fix-uc local                                # reset local Mac only
-  UC_IMAC_HOST=user@other-mac.local fix-uc    # reset both Macs via SSH
+  UC_IMAC_HOST=user@other-mac.local fix-uc    # smart mode with remote Mac via SSH
   ```
 - View logs:
   ```bash

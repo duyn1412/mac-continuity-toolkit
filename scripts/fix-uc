@@ -1,55 +1,101 @@
 #!/bin/zsh
 # Reset AWDL, airportd, Continuity/Universal Control daemons, and Universal Clipboard.
+# Smart mode (default): resets remote Mac first, soft-restarts local Continuity daemons
+# (no Wi-Fi drop), and only resets local awdl0/airportd if the link still fails.
 set -euo pipefail
 
 IMAC_HOST="${UC_IMAC_HOST:-}"
 MODE="${1:-all}"
+
+soft_restart_local_daemons() {
+  killall -9 rapportd sharingd UniversalControl 2>/dev/null || true
+  if [ -x "$HOME/.local/bin/fix-universal-clipboard" ]; then
+    "$HOME/.local/bin/fix-universal-clipboard" >/dev/null 2>&1 || true
+  fi
+}
 
 reset_local() {
   echo "[Local Mac] Resetting AWDL, airportd, Universal Control, and Universal Clipboard..."
   sudo ifconfig awdl0 down
   sudo ifconfig awdl0 up
   sudo killall -9 airportd 2>/dev/null || true
-  killall -9 rapportd sharingd UniversalControl 2>/dev/null || true
-  if [ -x "$HOME/.local/bin/fix-universal-clipboard" ]; then
-    "$HOME/.local/bin/fix-universal-clipboard" >/dev/null 2>&1 || true
-  fi
+  soft_restart_local_daemons
   echo "[Local Mac] Done."
 }
 
 reset_remote() {
   if [ -z "$IMAC_HOST" ]; then
-    echo "[Remote Mac] UC_IMAC_HOST is not set, skipping."
-    return 0
+    echo "[Remote Mac] UC_IMAC_HOST is not set."
+    return 1
   fi
   echo "[Remote Mac] Connecting to $IMAC_HOST..."
   if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$IMAC_HOST" true 2>/dev/null; then
     echo "[Remote Mac] Unreachable or offline ($IMAC_HOST), skipping."
-    return 0
+    return 1
   fi
   echo "[Remote Mac] Resetting AWDL, airportd, Universal Control, and Universal Clipboard..."
   ssh -t "$IMAC_HOST" 'sudo ifconfig awdl0 down && sudo ifconfig awdl0 up && sudo killall -9 airportd 2>/dev/null || true; killall -9 rapportd sharingd UniversalControl 2>/dev/null || true; [ -x "$HOME/.local/bin/fix-universal-clipboard" ] && "$HOME/.local/bin/fix-universal-clipboard" >/dev/null 2>&1 || true'
   echo "[Remote Mac] Done."
+  return 0
+}
+
+check_link_healthy() {
+  echo "[Check] Soft-restarting local Continuity daemons (no Wi-Fi drop) and checking link..."
+  soft_restart_local_daemons
+  sleep 8
+  local logs
+  logs=$(/usr/bin/log show --last 10s --style compact --predicate 'process == "UniversalControl"' 2>/dev/null || true)
+  if echo "$logs" | grep -qE "Initial Sync Failed|Synchronization Failure|RPErrorDomain \(-71143\)|kNetworkErr"; then
+    echo "[Check] Link still failing over AWDL."
+    return 1
+  fi
+  if echo "$logs" | grep -q "Device Available"; then
+    echo "[Check] Peer discovered with no AWDL sync errors. Skipping local Wi-Fi/AWDL reset!"
+    return 0
+  fi
+  echo "[Check] Peer not yet confirmed; proceeding with local AWDL reset."
+  return 1
 }
 
 case "$MODE" in
   all)
-    reset_remote
+    if reset_remote; then
+      echo "[Wait] Waiting 6s for remote Wi-Fi/AWDL to come back..."
+      sleep 6
+      if ! check_link_healthy; then
+        reset_local
+        echo "Waiting 5s for local Wi-Fi and Universal Control to reconnect..."
+        sleep 5
+      fi
+    else
+      reset_local
+      echo "Waiting 5s for local Wi-Fi and Universal Control to reconnect..."
+      sleep 5
+    fi
+    ;;
+  both)
+    reset_remote || true
     reset_local
+    echo "Waiting 5s for Wi-Fi and Universal Control to reconnect..."
+    sleep 5
     ;;
   local)
     reset_local
+    echo "Waiting 5s for local Wi-Fi and Universal Control to reconnect..."
+    sleep 5
     ;;
   remote|imac)
-    reset_remote
+    reset_remote || exit 1
     ;;
   *)
-    echo "Usage: fix-uc [all|local|remote]"
+    echo "Usage: fix-uc [all|both|local|remote]"
+    echo "  all    Reset remote first, only reset local AWDL if link still fails (default)"
+    echo "  both   Force reset both remote and local AWDL"
+    echo "  local  Reset local Mac only"
+    echo "  remote Reset remote Mac only"
     echo "Env:   UC_IMAC_HOST=user@other-mac.local"
     exit 1
     ;;
 esac
 
-echo "Waiting 5s for Wi-Fi and Universal Control to reconnect..."
-sleep 5
 echo "Ready."
