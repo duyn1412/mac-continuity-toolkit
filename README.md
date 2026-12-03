@@ -22,6 +22,7 @@ Verified working on the following pair:
 4. **`fix-uc` (`scripts/fix-uc`)**
    - One-command emergency recovery when two Macs **cannot discover or connect to each other at all** (e.g., AirDrop fails one-way, or `UniversalControl` logs `RPErrorDomain -71143` / `kNetworkErr`).
    - Resets `awdl0`, `airportd`, `rapportd`, `sharingd`, `UniversalControl`, and `fix-universal-clipboard` on the local Mac and optionally on the remote Mac over SSH — **no reboot required**.
+   - **Network impact:** Requires `sudo` and restarts `airportd`, which **briefly disconnects Wi-Fi for ~3–5 seconds** before automatically reconnecting. Avoid running it during active calls or large downloads.
 
 ## Installation
 
