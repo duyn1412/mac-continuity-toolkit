@@ -26,6 +26,8 @@ Verified working on the following pair:
 
 ## Installation
 
+> **Prerequisite for remote Mac (`SSH`)**: If you want to install or run `fix-uc` against a second Mac (e.g., an iMac) from your primary Mac, enable **Remote Login (SSH)** on the second Mac under **System Settings > General > Sharing > Remote Login** (SSH key authentication recommended). Otherwise, run `./install.sh` and `fix-uc local` directly on each Mac.
+
 ```bash
 git clone https://github.com/duyn1412/mac-continuity-toolkit.git
 cd mac-continuity-toolkit
