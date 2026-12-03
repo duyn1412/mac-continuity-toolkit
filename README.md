@@ -1,22 +1,29 @@
 # mac-continuity-toolkit
 
-Bộ công cụ tổng hợp giúp **tự động giữ ổn định và khắc phục nhanh lỗi Universal Control, Universal Clipboard và AirDrop (AWDL)** giữa các máy Mac (đặc biệt hữu ích khi dùng kèm Mac đời cũ chạy OpenCore Legacy Patcher / OCLP).
+An all-in-one toolkit to **automatically keep Apple Universal Control and Universal Clipboard stable**, and **instantly recover AirDrop / AWDL (`awdl0`)** between Macs without rebooting — especially useful when pairing a modern Apple Silicon Mac with an older Intel Mac running OpenCore Legacy Patcher (OCLP).
 
-## Bao gồm những gì?
+## Tested Hardware & Environment
+
+Verified working on the following pair:
+
+- **Primary Mac:** MacBook Pro (`Mac14,7`, Apple M2) — **macOS 27.2.1**
+- **Secondary Mac:** iMac (`iMac14,2`, Quad-Core Intel Core i7, Late 2013) — **macOS 15.5** (OpenCore Legacy Patcher)
+
+## What's Included
 
 1. **[`diegonzn/apple-universal-control-fix`](https://github.com/diegonzn/apple-universal-control-fix) (`uc-watchdog`)**
-   - LaunchAgent chạy nền theo dõi log `UniversalControl` theo thời gian thực.
-   - Tự động khởi động lại `rapportd` / `sharingd` / `UniversalControl` khi kết nối bị rớt hoặc bị link storm / tràn RAM.
+   - Background `LaunchAgent` that streams `UniversalControl` logs with minimal CPU overhead.
+   - Automatically restarts `rapportd`, `sharingd`, and `UniversalControl` when a link drops, stalls in a link storm, or exceeds memory limits.
 2. **[`cdamken/fix-universal-clipboard`](https://github.com/cdamken/fix-universal-clipboard)**
-   - Chẩn đoán (`--check`) và sửa lỗi Universal Clipboard (copy/paste giữa Mac & iPhone/iPad/Mac khác bị kẹt) mà vẫn giữ nguyên nội dung clipboard text hiện tại.
+   - Diagnostics (`--check`) and repair for Universal Clipboard when copy/paste silently stops working between devices, while preserving your current text clipboard.
 3. **`local.uc-clipboard-watchdog` (`scripts/uc-clipboard-auto.sh`)**
-   - LaunchAgent chạy mỗi 15 phút, kiểm tra bằng `fix-universal-clipboard --check`.
-   - Chỉ tự động sửa khi phát hiện `WARN` hoặc `FAIL` (không làm gián đoạn lúc đang copy/paste bình thường).
+   - `LaunchAgent` running every 15 minutes (`900s`) that executes `fix-universal-clipboard --check`.
+   - Triggers a repair **only** when `WARN` or `FAIL` is detected, so active copy/paste is never interrupted.
 4. **`fix-uc` (`scripts/fix-uc`)**
-   - Lệnh khẩn cấp xử lý trường hợp **2 máy không thấy nhau ngay từ đầu** (AirDrop không gửi được / Universal Control báo `RPErrorDomain -71143` / `kNetworkErr`).
-   - Tự động reset tầng Wi-Fi Direct (`awdl0`), `airportd`, `rapportd`, `sharingd`, `UniversalControl` và `fix-universal-clipboard` — hỗ trợ chạy cho cả máy hiện tại lẫn máy Mac thứ 2 qua SSH.
+   - One-command emergency recovery when two Macs **cannot discover or connect to each other at all** (e.g., AirDrop fails one-way, or `UniversalControl` logs `RPErrorDomain -71143` / `kNetworkErr`).
+   - Resets `awdl0`, `airportd`, `rapportd`, `sharingd`, `UniversalControl`, and `fix-universal-clipboard` on the local Mac and optionally on the remote Mac over SSH — **no reboot required**.
 
-## Cài đặt
+## Installation
 
 ```bash
 git clone https://github.com/duyn1412/mac-continuity-toolkit.git
@@ -24,44 +31,44 @@ cd mac-continuity-toolkit
 ./install.sh
 ```
 
-Cài đồng thời sang máy Mac thứ 2 qua SSH:
+To install on both your local Mac and a second Mac over SSH at the same time:
 
 ```bash
 ./install.sh user@other-mac.local
 ```
 
-Đảm bảo `~/.local/bin` nằm trong `PATH` (thêm vào `~/.zshrc` nếu chưa có):
+Make sure `~/.local/bin` is in your `PATH` (add to `~/.zshrc` if needed):
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-## Sử dụng
+## Usage
 
-- Kiểm tra trạng thái Universal Clipboard:
+- Check Universal Clipboard health:
   ```bash
   fix-universal-clipboard --check
   ```
-- Sửa nhanh khi Universal Control / AirDrop bị kẹt tầng AWDL (không cần khởi động lại máy):
+- Recover wedged AWDL / Universal Control / AirDrop without rebooting:
   ```bash
-  fix-uc                 # chạy trên máy hiện tại (và máy remote nếu đã đặt UC_IMAC_HOST)
-  fix-uc local           # chỉ chạy trên máy hiện tại
-  UC_IMAC_HOST=user@other-mac.local fix-uc   # chạy cho cả 2 máy
+  fix-uc                                      # reset local Mac (and remote if UC_IMAC_HOST is set)
+  fix-uc local                                # reset local Mac only
+  UC_IMAC_HOST=user@other-mac.local fix-uc    # reset both Macs via SSH
   ```
-- Xem log:
+- View logs:
   ```bash
   tail -f ~/Library/Logs/uc-watchdog.log
   tail -f ~/Library/Logs/uc-clipboard-watchdog.log
   ```
 
-## Lưu ý chẩn đoán thực tế (Checklist khi mất kết nối)
+## Real-World Troubleshooting Notes
 
-- Nếu **AirDrop từ máy A → máy B được nhưng B → A không thấy**, kiểm tra:
-  1. **Firewall / Stealth Mode** trên máy B (`System Settings > Network > Firewall > Options...`): thử tắt **Stealth Mode** nếu chặn AWDL.
-  2. **Tầng `awdl0` / `airportd` bị treo**: chạy `fix-uc` trên cả 2 máy (không cần reboot).
-- Cài đặt trên **cả 2 máy Mac** để `uc-watchdog` và `uc-clipboard-watchdog` giữ ổn định từ cả hai phía.
+- **AirDrop works A → B, but B → A cannot see or send:**
+  1. Check **System Settings > Network > Firewall > Options...** on the receiving Mac — **Stealth Mode** can block incoming AWDL probes.
+  2. If `awdl0` / `airportd` is wedged (common after long uptime or on OCLP Wi-Fi), run `fix-uc` on both Macs to reset `awdl0` and `airportd` without rebooting.
+- **Install on both Macs:** Running `uc-watchdog` and `uc-clipboard-watchdog` on both machines ensures recovery from either side.
 
-## Gỡ cài đặt
+## Uninstall
 
 ```bash
 ./uninstall.sh
